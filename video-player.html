@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HLD VideoPlayer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #1a1a1a;
+  color: #e0e0e0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Top bar */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+}
+.logo { height: 20px; width: auto; object-fit: contain; opacity: 0.9; }
+.title { font-weight: 700; font-size: 14px; margin-right: 6px; color: #fff; letter-spacing: 0.3px; }
+#topbar button {
+  padding: 5px 13px;
+  background: #3a3a3a;
+  color: #ddd;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+#topbar button:hover { background: #4a4a4a; color: #fff; }
+
+/* Main area — horizontal split */
+#main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Left column: library on top, player on bottom */
+#left-panel {
+  display: flex;
+  flex-direction: column;
+  width: 68%;
+  min-width: 260px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* Splitter */
+#splitter {
+  width: 5px;
+  background: #2a2a2a;
+  cursor: col-resize;
+  flex-shrink: 0;
+  border-left: 1px solid #222;
+  border-right: 1px solid #222;
+  transition: background 0.15s;
+}
+#splitter:hover, #splitter.dragging { background: #4a9eff; }
+
+/* Playlist panel — right column, full height */
+#playlist-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  overflow: hidden;
+}
+
+/* Library sub-panel (inside left) */
+#library-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  border-bottom: 1px solid #333;
+}
+
+.panel-header {
+  padding: 7px 10px;
+  background: #212121;
+  border-bottom: 1px solid #333;
+  font-size: 11px;
+  font-weight: 600;
+  color: #777;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.5px;
+}
+.panel-header .hd-right {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.panel-header button {
+  padding: 3px 8px;
+  background: #333;
+  color: #bbb;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.panel-header button:hover { background: #444; color: #fff; }
+.panel-header button.active { background: #1a4a7a; border-color: #4a9eff; color: #4a9eff; }
+
+#search-input {
+  padding: 4px 8px;
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 3px;
+  color: #ddd;
+  font-size: 11px;
+  width: 160px;
+}
+#search-input:focus { outline: none; border-color: #4a9eff; }
+
+#thumb-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 72px;
+  height: 2px;
+  background: #444;
+  border-radius: 1px;
+  cursor: pointer;
+  vertical-align: middle;
+  outline: none;
+}
+#thumb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4a9eff;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.1s;
+}
+#thumb-slider:hover::-webkit-slider-thumb { transform: scale(1.3); background: #74b8ff; }
+#thumb-slider::-moz-range-track { height: 2px; background: #444; border-radius: 1px; }
+#thumb-slider::-moz-range-thumb {
+  width: 10px; height: 10px;
+  border: none; border-radius: 50%;
+  background: #4a9eff; cursor: pointer;
+}
+
+#library-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  overflow-y: auto;
+  flex: 1;
+  align-content: start;
+}
+
+.video-card {
+  background: #252525;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.12s, transform 0.1s;
+  user-select: none;
+}
+.video-card:hover { border-color: #4a4a4a; transform: translateY(-1px); }
+.video-card.selected { border-color: #4a9eff; }
+
+.thumb-wrap {
+  width: 100%;
+  height: var(--thumb-h, 140px);
+  background: #111;
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+}
+.thumb-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.no-thumb {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #444;
+  font-size: 24px;
+  position: absolute;
+  inset: 0;
+}
+
+.card-info { padding: 5px 7px 7px; }
+.card-name {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ccc;
+}
+.card-duration { font-size: 10px; color: #666; margin-top: 2px; }
+
+/* Playlist items */
+.playlist-toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #212121;
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+}
+.playlist-toolbar button {
+  flex: 1;
+  padding: 5px 0;
+  background: #333;
+  color: #bbb;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+  height: 26px;
+  line-height: 1;
+}
+.playlist-toolbar button:hover { background: #444; color: #fff; }
+.playlist-toolbar button.active { background: #1a4a7a; border-color: #4a9eff; color: #4a9eff; }
+
+#playlist-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  min-height: 60px;
+}
+#playlist-list.drag-over { background: rgba(74,158,255,0.05); }
+
+#playlist-empty {
+  text-align: center;
+  color: #444;
+  padding: 48px 16px;
+  font-size: 12px;
+  border: 2px dashed #333;
+  border-radius: 6px;
+  margin: 8px;
+  line-height: 1.6;
+}
+
+.playlist-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+  user-select: none;
+  position: relative;
+}
+.playlist-item:hover { background: #2e2e2e; }
+.playlist-item.playing { background: #0e2a45; border-color: #2a6aaa; }
+.playlist-item.drop-before { border-top: 2px solid #4a9eff !important; }
+.playlist-item.drop-after { border-bottom: 2px solid #4a9eff !important; }
+
+.item-num { color: #555; font-size: 10px; min-width: 16px; text-align: right; flex-shrink: 0; }
+.item-thumb { width: 28px; height: 28px; min-width: 16px; background: #111; border-radius: 2px; overflow: hidden; flex-shrink: 0; }
+.item-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.item-info { flex: 1; min-width: 0; }
+.item-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #ccc; }
+.item-duration { font-size: 10px; color: #666; }
+.item-remove {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: #666;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.playlist-item:hover .item-remove { opacity: 1; }
+.item-remove:hover { color: #ff6b6b; background: rgba(255,107,107,0.1); }
+
+/* Player — bottom of left column */
+#player-area {
+  height: 300px;
+  background: #0d0d0d;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #2a2a2a;
+  flex-shrink: 0;
+  position: relative;
+}
+#player-area.fs {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  z-index: 9999;
+}
+
+#video-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  background: #000;
+}
+#main-video {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#player-controls {
+  background: linear-gradient(transparent, rgba(0,0,0,0.9));
+  padding: 6px 12px 8px;
+  flex-shrink: 0;
+  transition: opacity 0.25s;
+}
+#player-area.fs #player-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+#player-area.fs.hide-ctrl #player-controls {
+  opacity: 0;
+  pointer-events: none;
+}
+#player-area.fs { cursor: default; }
+#player-area.fs.hide-ctrl { cursor: none; }
+
+/* Progress */
+#progress-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#progress-bar {
+  flex: 1;
+  height: 4px;
+  background: #3a3a3a;
+  border-radius: 2px;
+  cursor: pointer;
+  position: relative;
+  transition: height 0.1s;
+}
+#progress-bar:hover { height: 6px; }
+#progress-fill {
+  height: 100%;
+  background: #4a9eff;
+  border-radius: 2px;
+  pointer-events: none;
+  max-width: 100%;
+}
+#time-display { font-size: 11px; color: #777; white-space: nowrap; }
+
+/* Controls row */
+#controls-row { display: flex; align-items: center; gap: 6px; }
+.ctrl-btn {
+  background: none;
+  border: none;
+  color: #aaa;
+  cursor: pointer;
+  font-size: 17px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.ctrl-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+
+#volume-wrap { display: flex; align-items: center; gap: 5px; }
+#volume-slider { width: 72px; accent-color: #4a9eff; cursor: pointer; }
+
+#speed-select {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #aaa;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.now-playing {
+  flex: 1;
+  font-size: 11px;
+  color: #666;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  padding: 0 8px;
+}
+
+/* drag ghost */
+#drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99999;
+  background: rgba(74,158,255,0.15);
+  border: 1px solid #4a9eff;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: #4a9eff;
+  display: none;
+  top: -999px;
+  left: -999px;
+}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <img class="logo" src="https://cdn.prod.website-files.com/6287baba42d48260dec3a37a/62d5bfc24b10a28015a87fa2_looking-glass-logo.svg" alt="Looking Glass">
+  <span class="title">HLD VideoPlayer</span>
+  <button onclick="importFolder()">Import Folder</button>
+  <button onclick="importFiles()">Import Files</button>
+  <button onclick="clearLibrary()">Clear Library</button>
+</div>
+
+<input id="folder-input" type="file" webkitdirectory multiple style="display:none" onchange="handleFiles(this.files)">
+<input id="file-input" type="file" multiple accept="video/*,.mkv,.avi,.mov" style="display:none" onchange="handleFiles(this.files)">
+<div id="drag-ghost"></div>
+
+<div id="main">
+
+  <!-- Left column: library + player stacked -->
+  <div id="left-panel">
+
+    <div id="library-panel">
+      <div class="panel-header">
+        LIBRARY — <span id="lib-count">0 videos</span>
+        <div class="hd-right">
+          <input id="thumb-slider" type="range" min="60" max="320" step="10" value="182" oninput="setThumbSize(this.value)" title="Thumbnail size">
+          <input id="search-input" type="text" placeholder="Search…" oninput="filterLibrary(this.value)">
+        </div>
+      </div>
+      <div id="library-grid"></div>
+    </div>
+
+    <!-- Player inside left column -->
+    <div id="player-area">
+      <div id="video-container">
+        <video id="main-video"
+          onended="onVideoEnded()"
+          ontimeupdate="onTimeUpdate()"
+          onloadedmetadata="onMetaLoaded()"
+          onplay="onPlayState()"
+          onpause="onPauseState()">
+        </video>
+      </div>
+      <div id="player-controls">
+        <div id="progress-wrap">
+          <div id="progress-bar" onmousedown="onProgressMouseDown(event)">
+            <div id="progress-fill" style="width:0%"></div>
+          </div>
+          <span id="time-display">0:00 / 0:00</span>
+        </div>
+        <div id="controls-row">
+          <button class="ctrl-btn" onclick="prevVideo()" title="Previous (←)">⏮</button>
+          <button class="ctrl-btn" id="play-btn" onclick="togglePlay()" title="Play/Pause (Space)">▶</button>
+          <button class="ctrl-btn" onclick="nextVideo()" title="Next (→)">⏭</button>
+          <div id="volume-wrap">
+            <button class="ctrl-btn" id="mute-btn" onclick="toggleMute()" title="Mute">🔊</button>
+            <input id="volume-slider" type="range" min="0" max="1" step="0.02" value="1" oninput="setVolume(this.value)">
+          </div>
+          <select id="speed-select" onchange="setSpeed(this.value)" title="Playback speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+          <span class="now-playing" id="now-playing">No video playing</span>
+          <button class="ctrl-btn" onclick="toggleFullscreen()" title="Fullscreen (F)">⛶</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /left-panel -->
+
+  <!-- Resizable splitter -->
+  <div id="splitter"></div>
+
+  <!-- Right column: playlist full height -->
+  <div id="playlist-panel">
+    <div class="panel-header">
+      PLAYLIST — <span id="pl-count">0 items</span>
+      <div class="hd-right">
+        <button onclick="clearPlaylist()">✕ Clear</button>
+      </div>
+    </div>
+    <div class="playlist-toolbar">
+      <button id="shuffle-btn" onclick="toggleShuffle()">⇄ Shuffle</button>
+      <button id="loop-btn" onclick="toggleLoop()">↻ Loop</button>
+      <button onclick="playPlaylist()">▶ Play All</button>
+      <button onclick="toggleFullscreen()">⛶ Fullscreen</button>
+    </div>
+    <div id="playlist-list"
+      ondragover="onPlaylistDragOver(event)"
+      ondrop="onPlaylistDrop(event)"
+      ondragleave="onPlaylistDragLeave(event)">
+      <div id="playlist-empty">Drag videos here to<br>build your playlist</div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────
+let library = [];
+let playlist = [];
+let selectedIds = new Set();
+let currentIdx = -1;
+let isShuffle = false;
+let isLoop = true;
+let searchQuery = '';
+let uid = 0;
+const thumbCache = {};
+let dragData = null;
+let isFull = false;
+let hideTimer = null;
+let isScrubbing = false;
+
+const vid = document.getElementById('main-video');
+const playerArea = document.getElementById('player-area');
+const ghost = document.getElementById('drag-ghost');
+
+const VIDEO_EXTS = new Set(['mp4','webm','mov','mkv','avi','m4v','ogv','mpg','mpeg','wmv']);
+let thumbH = 182;      // library thumbnail height in px
+const PL_THUMB_H = 28; // playlist thumbnail height in px
+document.documentElement.style.setProperty('--thumb-h', thumbH + 'px');
+
+function thumbWidth(item, h) {
+  return item.videoWidth && item.videoHeight
+    ? Math.round(item.videoWidth / item.videoHeight * h)
+    : Math.round(16 / 9 * h);
+}
+
+function setThumbSize(val) {
+  thumbH = parseInt(val);
+  document.documentElement.style.setProperty('--thumb-h', thumbH + 'px');
+  // Update all card widths without full re-render
+  document.querySelectorAll('.video-card').forEach(card => {
+    const id = parseInt(card.dataset.id);
+    const item = library.find(v => v.id === id);
+    if (item) card.style.width = thumbWidth(item, thumbH) + 'px';
+  });
+}
+
+// ── SPLITTER ───────────────────────────────────────────────────
+(function() {
+  const splitter = document.getElementById('splitter');
+  const leftPanel = document.getElementById('left-panel');
+  let resizing = false;
+
+  splitter.addEventListener('mousedown', e => {
+    resizing = true;
+    splitter.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!resizing) return;
+    const main = document.getElementById('main');
+    const rect = main.getBoundingClientRect();
+    const newW = e.clientX - rect.left;
+    const min = 220, max = rect.width - 160 - 5;
+    leftPanel.style.width = Math.max(min, Math.min(max, newW)) + 'px';
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!resizing) return;
+    resizing = false;
+    splitter.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+})();
+
+// ── IMPORT ─────────────────────────────────────────────────────
+function importFolder() { document.getElementById('folder-input').click(); }
+function importFiles()  { document.getElementById('file-input').click(); }
+
+function handleFiles(fileList) {
+  const files = Array.from(fileList).filter(f => {
+    const ext = f.name.split('.').pop().toLowerCase();
+    return VIDEO_EXTS.has(ext);
+  });
+  files.forEach(addToLibrary);
+  document.getElementById('folder-input').value = '';
+  document.getElementById('file-input').value = '';
+}
+
+function addToLibrary(file) {
+  if (library.some(v => v.name === file.name && v.file.size === file.size)) return;
+  const id = ++uid;
+  const objectUrl = URL.createObjectURL(file);
+  const item = { id, file, name: file.name, duration: 0, thumbnailUrl: null, objectUrl, videoWidth: 0, videoHeight: 0 };
+  library.push(item);
+  renderLibrary();
+  generateThumbnail(item);
+}
+
+// ── THUMBNAILS ─────────────────────────────────────────────────
+function generateThumbnail(item) {
+  if (thumbCache[item.id]) {
+    item.thumbnailUrl = thumbCache[item.id];
+    refreshCardThumb(item.id);
+    return;
+  }
+  const v = document.createElement('video');
+  v.src = item.objectUrl;
+  v.muted = true;
+  v.preload = 'metadata';
+
+  v.addEventListener('loadedmetadata', () => {
+    item.duration = v.duration;
+    refreshDuration(item.id, v.duration);
+    v.currentTime = Math.min(1, v.duration * 0.05);
+  });
+
+  v.addEventListener('seeked', () => {
+    try {
+      item.videoWidth = v.videoWidth || 320;
+      item.videoHeight = v.videoHeight || 180;
+      const c = document.createElement('canvas');
+      c.width = item.videoWidth; c.height = item.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/jpeg', 0.75);
+      thumbCache[item.id] = url;
+      item.thumbnailUrl = url;
+      refreshCardThumb(item.id);
+    } catch(e) {}
+    v.src = '';
+  }, { once: true });
+
+  v.load();
+}
+
+function refreshCardThumb(id) {
+  const item = library.find(v => v.id === id);
+  if (!item?.thumbnailUrl) return;
+  const card = document.querySelector(`.video-card[data-id="${id}"]`);
+  if (card) {
+    card.style.width = thumbWidth(item, thumbH) + 'px';
+    const img = card.querySelector('img');
+    const noThumb = card.querySelector('.no-thumb');
+    img.src = item.thumbnailUrl;
+    img.style.display = '';
+    noThumb.style.display = 'none';
+  }
+  document.querySelectorAll(`.playlist-item[data-vid="${id}"] .item-thumb`).forEach(el => {
+    el.style.width = thumbWidth(item, PL_THUMB_H) + 'px';
+    const img = el.querySelector('img');
+    if (img) { img.src = item.thumbnailUrl; img.style.display = ''; }
+  });
+}
+
+function refreshDuration(id, dur) {
+  const item = library.find(v => v.id === id);
+  if (item) item.duration = dur;
+  const card = document.querySelector(`.video-card[data-id="${id}"] .card-duration`);
+  if (card) card.textContent = fmt(dur);
+  document.querySelectorAll(`.playlist-item[data-vid="${id}"] .item-duration`).forEach(el => el.textContent = fmt(dur));
+}
+
+// ── RENDER LIBRARY ─────────────────────────────────────────────
+function renderLibrary() {
+  const grid = document.getElementById('library-grid');
+  const q = searchQuery.toLowerCase();
+  const filtered = q ? library.filter(v => v.name.toLowerCase().includes(q)) : library;
+  document.getElementById('lib-count').textContent = `${library.length} video${library.length !== 1 ? 's' : ''}`;
+  grid.innerHTML = '';
+
+  filtered.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'video-card' + (selectedIds.has(item.id) ? ' selected' : '');
+    div.dataset.id = item.id;
+    div.draggable = true;
+    div.style.width = thumbWidth(item, thumbH) + 'px';
+    div.innerHTML = `
+      <div class="thumb-wrap">
+        <img src="${item.thumbnailUrl || ''}" style="${item.thumbnailUrl ? '' : 'display:none'}">
+        <div class="no-thumb" style="${item.thumbnailUrl ? 'display:none' : ''}">▶</div>
+      </div>
+      <div class="card-info">
+        <div class="card-name" title="${esc(item.name)}">${esc(item.name)}</div>
+        <div class="card-duration">${item.duration ? fmt(item.duration) : '—'}</div>
+      </div>`;
+    div.addEventListener('click', e => selectCard(item.id, e));
+    div.addEventListener('dblclick', () => addToPlaylistAndPlay([item.id]));
+    div.addEventListener('dragstart', e => onCardDragStart(e, item.id));
+    grid.appendChild(div);
+  });
+}
+
+function filterLibrary(q) { searchQuery = q; renderLibrary(); }
+
+function selectCard(id, e) {
+  if (e.ctrlKey || e.metaKey) {
+    selectedIds.has(id) ? selectedIds.delete(id) : selectedIds.add(id);
+  } else {
+    selectedIds.clear();
+    selectedIds.add(id);
+  }
+  renderLibrary();
+}
+
+// ── LIBRARY DRAG START ─────────────────────────────────────────
+function onCardDragStart(e, id) {
+  if (!selectedIds.has(id)) { selectedIds.clear(); selectedIds.add(id); }
+  dragData = { type: 'library', ids: [...selectedIds] };
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/plain', 'library');
+  const n = selectedIds.size;
+  ghost.textContent = `${n} video${n > 1 ? 's' : ''}`;
+  ghost.style.display = 'block';
+  e.dataTransfer.setDragImage(ghost, -8, -8);
+}
+
+document.addEventListener('dragend', () => {
+  ghost.style.display = 'none';
+  dragData = null;
+  dropBeforeIdx = null;
+  dropPos = null;
+  clearDropStyles();
+  document.getElementById('playlist-list').classList.remove('drag-over');
+});
+
+// ── RENDER PLAYLIST ────────────────────────────────────────────
+function renderPlaylist() {
+  const list = document.getElementById('playlist-list');
+  document.getElementById('pl-count').textContent = `${playlist.length} item${playlist.length !== 1 ? 's' : ''}`;
+
+  if (playlist.length === 0) {
+    list.innerHTML = '<div id="playlist-empty">Drag videos here to<br>build your playlist</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  playlist.forEach((pl, i) => {
+    const libItem = library.find(v => v.id === pl.videoId);
+    if (!libItem) return;
+    const div = document.createElement('div');
+    div.className = 'playlist-item' + (i === currentIdx ? ' playing' : '');
+    div.dataset.uid = pl.uid;
+    div.dataset.vid = pl.videoId;
+    div.dataset.i = i;
+    div.draggable = true;
+    div.innerHTML = `
+      <span class="item-num">${i + 1}</span>
+      <div class="item-thumb" style="width:${thumbWidth(libItem, PL_THUMB_H)}px"><img src="${libItem.thumbnailUrl || ''}" style="${libItem.thumbnailUrl ? '' : 'display:none'}"></div>
+      <div class="item-info">
+        <div class="item-name" title="${esc(libItem.name)}">${esc(libItem.name)}</div>
+        <div class="item-duration">${libItem.duration ? fmt(libItem.duration) : '—'}</div>
+      </div>
+      <button class="item-remove" title="Remove">✕</button>`;
+    div.addEventListener('click', () => playAtIndex(i));
+    div.querySelector('.item-remove').addEventListener('click', e => { e.stopPropagation(); removeAt(i); });
+    div.addEventListener('dragstart', e => { dragData = { type: 'playlist', index: i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'playlist'); });
+    div.addEventListener('dragover', e => onItemDragOver(e, div, i));
+    div.addEventListener('dragleave', () => div.classList.remove('drop-before','drop-after'));
+    div.addEventListener('drop', e => onItemDrop(e, div, i));
+    list.appendChild(div);
+  });
+}
+
+// ── PLAYLIST OPERATIONS ────────────────────────────────────────
+function addToPlaylist(ids) {
+  ids.forEach(id => { if (library.find(v => v.id === id)) playlist.push({ uid: ++uid, videoId: id }); });
+  renderPlaylist();
+}
+
+function addToPlaylistAndPlay(ids) {
+  const start = playlist.length;
+  addToPlaylist(ids);
+  playAtIndex(start);
+}
+
+function removeAt(i) {
+  playlist.splice(i, 1);
+  if (currentIdx === i) { currentIdx = -1; vid.pause(); vid.src = ''; document.getElementById('now-playing').textContent = 'No video playing'; document.getElementById('play-btn').textContent = '▶'; }
+  else if (currentIdx > i) currentIdx--;
+  renderPlaylist();
+}
+
+function clearPlaylist() {
+  playlist = []; currentIdx = -1;
+  vid.pause(); vid.src = '';
+  document.getElementById('now-playing').textContent = 'No video playing';
+  document.getElementById('play-btn').textContent = '▶';
+  renderPlaylist();
+}
+
+function clearLibrary() {
+  library.forEach(item => URL.revokeObjectURL(item.objectUrl));
+  library = []; playlist = []; selectedIds.clear(); currentIdx = -1;
+  vid.pause(); vid.src = '';
+  document.getElementById('now-playing').textContent = 'No video playing';
+  document.getElementById('play-btn').textContent = '▶';
+  renderLibrary(); renderPlaylist();
+}
+
+function playPlaylist() { if (playlist.length) playAtIndex(0); }
+
+function playAtIndex(i) {
+  if (i < 0 || i >= playlist.length) return;
+  currentIdx = i;
+  const libItem = library.find(v => v.id === playlist[i].videoId);
+  if (!libItem) return;
+  vid.src = libItem.objectUrl;
+  vid.play();
+  document.getElementById('now-playing').textContent = libItem.name;
+  renderPlaylist();
+  const el = document.querySelector(`.playlist-item[data-i="${i}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
+// ── PLAYLIST DRAG/DROP ─────────────────────────────────────────
+let dropBeforeIdx = null;
+let dropPos = null;
+
+function onItemDragOver(e, el, i) {
+  e.preventDefault(); e.stopPropagation();
+  clearDropStyles();
+  const mid = el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+  dropPos = e.clientY < mid ? 'before' : 'after';
+  dropBeforeIdx = i;
+  el.classList.add(dropPos === 'before' ? 'drop-before' : 'drop-after');
+}
+
+function onItemDrop(e, el, i) {
+  e.preventDefault(); e.stopPropagation();
+  clearDropStyles();
+  const insert = dropPos === 'after' ? i + 1 : i;
+  applyDrop(insert);
+  dropBeforeIdx = null; dropPos = null;
+}
+
+function onPlaylistDragOver(e) {
+  e.preventDefault();
+  document.getElementById('playlist-list').classList.add('drag-over');
+}
+function onPlaylistDragLeave(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) {
+    document.getElementById('playlist-list').classList.remove('drag-over');
+  }
+}
+function onPlaylistDrop(e) {
+  e.preventDefault();
+  document.getElementById('playlist-list').classList.remove('drag-over');
+  applyDrop(playlist.length);
+}
+
+function applyDrop(insertAt) {
+  if (!dragData) return;
+  if (dragData.type === 'library') {
+    const newItems = dragData.ids.map(id => ({ uid: ++uid, videoId: id }));
+    playlist.splice(insertAt, 0, ...newItems);
+    if (currentIdx >= insertAt) currentIdx += newItems.length;
+  } else {
+    const from = dragData.index;
+    const [item] = playlist.splice(from, 1);
+    let to = insertAt > from ? insertAt - 1 : insertAt;
+    playlist.splice(to, 0, item);
+    if (currentIdx === from) currentIdx = to;
+    else if (from < currentIdx && to >= currentIdx) currentIdx--;
+    else if (from > currentIdx && to <= currentIdx) currentIdx++;
+  }
+  dragData = null;
+  renderPlaylist();
+}
+
+function clearDropStyles() {
+  document.querySelectorAll('.playlist-item').forEach(el => el.classList.remove('drop-before','drop-after'));
+}
+
+// ── PLAYER ─────────────────────────────────────────────────────
+function togglePlay() {
+  if (!vid.src) { playPlaylist(); return; }
+  vid.paused ? vid.play() : vid.pause();
+}
+function onPlayState()  { document.getElementById('play-btn').textContent = '⏸'; }
+function onPauseState() { document.getElementById('play-btn').textContent = '▶'; }
+
+function prevVideo() { if (currentIdx > 0) playAtIndex(currentIdx - 1); }
+function nextVideo() {
+  if (currentIdx < playlist.length - 1) playAtIndex(currentIdx + 1);
+  else if (isLoop && playlist.length) playAtIndex(0);
+}
+
+function onVideoEnded() {
+  if (isShuffle && playlist.length > 1) {
+    let next;
+    do { next = Math.floor(Math.random() * playlist.length); } while (next === currentIdx);
+    playAtIndex(next);
+  } else if (currentIdx < playlist.length - 1) {
+    playAtIndex(currentIdx + 1);
+  } else if (isLoop && playlist.length) {
+    playAtIndex(0);
+  } else {
+    document.getElementById('play-btn').textContent = '▶';
+  }
+}
+
+function onTimeUpdate() {
+  if (!vid.duration) return;
+  const pct = (vid.currentTime / vid.duration) * 100;
+  document.getElementById('progress-fill').style.width = Math.min(pct, 100) + '%';
+  document.getElementById('time-display').textContent = `${fmt(vid.currentTime)} / ${fmt(vid.duration)}`;
+}
+function onMetaLoaded() { onTimeUpdate(); }
+
+function onProgressMouseDown(e) {
+  isScrubbing = true;
+  seekFromEvent(e);
+  const move = e2 => { if (isScrubbing) seekFromEvent(e2); };
+  const up   = ()  => { isScrubbing = false; document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+}
+function seekFromEvent(e) {
+  const bar = document.getElementById('progress-bar');
+  const rect = bar.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  if (vid.duration) vid.currentTime = pct * vid.duration;
+}
+
+function setVolume(val) {
+  vid.volume = parseFloat(val);
+  document.getElementById('mute-btn').textContent = val == 0 ? '🔇' : val < 0.5 ? '🔉' : '🔊';
+}
+function toggleMute() {
+  vid.muted = !vid.muted;
+  document.getElementById('mute-btn').textContent = vid.muted ? '🔇' : vid.volume < 0.5 ? '🔉' : '🔊';
+}
+function setSpeed(val) { vid.playbackRate = parseFloat(val); }
+
+// ── FULLSCREEN ─────────────────────────────────────────────────
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    (playerArea.requestFullscreen || playerArea.webkitRequestFullscreen).call(playerArea);
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  isFull = !!document.fullscreenElement;
+  playerArea.classList.toggle('fs', isFull);
+  if (!isFull) { playerArea.classList.remove('hide-ctrl'); clearTimeout(hideTimer); }
+});
+
+playerArea.addEventListener('mousemove', () => {
+  if (!isFull) return;
+  playerArea.classList.remove('hide-ctrl');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => playerArea.classList.add('hide-ctrl'), 2000);
+});
+
+// ── SHUFFLE / LOOP ─────────────────────────────────────────────
+function toggleShuffle() { isShuffle = !isShuffle; document.getElementById('shuffle-btn').classList.toggle('active', isShuffle); }
+function toggleLoop()    { isLoop    = !isLoop;    document.getElementById('loop-btn').classList.toggle('active', isLoop); }
+
+// ── KEYBOARD ───────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+  switch (e.key) {
+    case ' ':          e.preventDefault(); togglePlay(); break;
+    case 'ArrowLeft':  e.preventDefault(); prevVideo(); break;
+    case 'ArrowRight': e.preventDefault(); nextVideo(); break;
+    case 'f': case 'F': toggleFullscreen(); break;
+    case 'Escape': if (isFull && document.exitFullscreen) document.exitFullscreen(); break;
+    case 'm': case 'M': toggleMute(); break;
+  }
+});
+
+// ── UTILS ──────────────────────────────────────────────────────
+function fmt(s) {
+  if (!s || isNaN(s)) return '0:00';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// Init
+document.getElementById('loop-btn').classList.add('active');
+renderLibrary();
+renderPlaylist();
+</script>
+</body>
+</html>
